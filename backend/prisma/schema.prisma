@@ -1,0 +1,47 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum StoreType {
+  OBJETOS
+  ROPA
+  RESTAURANTE
+}
+
+enum StorePlan {
+  DEMO
+  ESENCIAL
+  COMERCIO
+  PERSONALIZADO
+}
+
+enum StoreStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model Store {
+  id        String      @id @default(uuid())
+  name      String
+  type      StoreType   @default(OBJETOS)
+  plan      StorePlan   @default(DEMO)
+  status    StoreStatus @default(ACTIVE)
+  createdAt DateTime    @default(now())
+  domains   StoreDomain[]
+}
+
+model StoreDomain {
+  id        String  @id @default(uuid())
+  storeId   String
+  host      String  @unique
+  verified  Boolean @default(false)
+  isPrimary Boolean @default(false)
+  store     Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+}
