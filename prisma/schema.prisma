@@ -25,14 +25,65 @@ enum StoreStatus {
   SUSPENDED
 }
 
+enum UserRole {
+  OWNER
+  STAFF
+}
+
+enum OrderChannel {
+  WHATSAPP
+  ONLINE
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  SHIPPED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REFUNDED
+  PARTIALLY_REFUNDED
+  DISPUTED
+}
+
+enum DeliveryStatus {
+  NOT_REQUIRED
+  PENDING
+  IN_TRANSIT
+  DELIVERED
+  FAILED
+}
+
+enum PaymentProvider {
+  MERCADOPAGO
+}
+
 model Store {
-  id        String      @id @default(uuid())
-  name      String
-  type      StoreType   @default(OBJETOS)
-  plan      StorePlan   @default(DEMO)
-  status    StoreStatus @default(ACTIVE)
-  createdAt DateTime    @default(now())
-  domains   StoreDomain[]
+  id                 String              @id @default(uuid())
+  name               String
+  type               StoreType           @default(OBJETOS)
+  plan               StorePlan           @default(DEMO)
+  status             StoreStatus         @default(ACTIVE)
+  graceUntil         DateTime?
+  createdAt          DateTime            @default(now())
+  domains            StoreDomain[]
+  settings           StoreSettings?
+  users              User[]
+  categories         Category[]
+  products           Product[]
+  customers          Customer[]
+  orders             Order[]
+  orderItems         OrderItem[]
+  payments           Payment[]
+  paymentCredentials PaymentCredential[]
+  auditEvents        AuditEvent[]
 }
 
 model StoreDomain {
@@ -44,4 +95,194 @@ model StoreDomain {
   store     Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId])
+}
+
+model StoreSettings {
+  id              String   @id @default(uuid())
+  storeId         String   @unique
+  logoUrl         String?
+  primaryColor    String   @default("#111827")
+  accentColor     String   @default("#2563EB")
+  theme           String   @default("minimal")
+  contactEmail    String?
+  contactPhone    String?
+  whatsappNumber  String?
+  shippingRules   Json?
+  enabledFeatures Json?
+  updatedAt       DateTime @updatedAt
+  store           Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
+
+model PlatformAdmin {
+  id             String   @id @default(uuid())
+  authProviderId String   @unique
+  email          String   @unique
+  name           String?
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+}
+
+model User {
+  id             String   @id @default(uuid())
+  storeId        String
+  authProviderId String
+  email          String
+  name           String?
+  role           UserRole @default(STAFF)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  store          Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, authProviderId])
+  @@unique([storeId, email])
+  @@index([storeId])
+}
+
+model Category {
+  id        String    @id @default(uuid())
+  storeId   String
+  name      String
+  slug      String
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  store     Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  products  Product[]
+
+  @@unique([storeId, slug])
+  @@index([storeId])
+}
+
+model Product {
+  id          String      @id @default(uuid())
+  storeId     String
+  categoryId  String?
+  name        String
+  slug        String
+  sku         String
+  description String?
+  /// Precio entero en pesos COP (sin fracciones)
+  price       Int
+  stock       Int         @default(0)
+  imageUrl    String?
+  active      Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  store       Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  category    Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  orderItems  OrderItem[]
+
+  @@unique([storeId, slug])
+  @@unique([storeId, sku])
+  @@index([storeId, active])
+}
+
+model Customer {
+  id        String   @id @default(uuid())
+  storeId   String
+  name      String
+  email     String?
+  phone     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orders    Order[]
+
+  @@index([storeId])
+  @@index([storeId, phone])
+}
+
+model Order {
+  id              String         @id @default(uuid())
+  storeId         String
+  customerId      String?
+  orderNumber     String
+  channel         OrderChannel   @default(WHATSAPP)
+  status          OrderStatus    @default(PENDING)
+  paymentStatus   PaymentStatus  @default(PENDING)
+  deliveryStatus  DeliveryStatus @default(PENDING)
+  /// Montos enteros en pesos COP (sin fracciones)
+  subtotal        Int
+  shipping        Int            @default(0)
+  total           Int
+  currency        String         @default("COP")
+  customerName    String
+  customerPhone   String
+  customerEmail   String?
+  shippingAddress String?
+  notes           String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  store           Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customer        Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items           OrderItem[]
+  payments        Payment[]
+
+  @@unique([storeId, orderNumber])
+  @@index([storeId, createdAt])
+}
+
+model OrderItem {
+  id           String  @id @default(uuid())
+  storeId      String
+  orderId      String
+  productId    String
+  nameSnapshot String
+  unitPrice    Int
+  quantity     Int
+  store        Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  order        Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product      Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([storeId])
+  @@index([orderId])
+}
+
+model Payment {
+  id                String          @id @default(uuid())
+  storeId           String
+  orderId           String
+  provider          PaymentProvider @default(MERCADOPAGO)
+  providerReference String?
+  externalEventId   String?
+  status            PaymentStatus   @default(PENDING)
+  amount            Int
+  currency          String          @default("COP")
+  rawPayload        Json?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  store             Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  order             Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, provider, externalEventId])
+  @@index([storeId, orderId])
+}
+
+model PaymentCredential {
+  id                     String          @id @default(uuid())
+  storeId                String
+  provider               PaymentProvider @default(MERCADOPAGO)
+  encryptedAccessToken   String
+  encryptedWebhookSecret String?
+  publicKey              String?
+  active                 Boolean         @default(true)
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+  store                  Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, provider])
+}
+
+model AuditEvent {
+  id         String   @id @default(uuid())
+  storeId    String
+  actorId    String
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt])
 }

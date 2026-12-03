@@ -7,11 +7,12 @@ import {
 import { TenantGuard } from './tenant.guard.js';
 import { TenantMiddleware } from './tenant.middleware.js';
 import { TenantsController } from './tenants.controller.js';
+import { TenantsService } from './tenants.service.js';
 
 @Module({
   controllers: [TenantsController],
-  providers: [TenantGuard],
-  exports: [TenantGuard],
+  providers: [TenantGuard, TenantsService],
+  exports: [TenantGuard, TenantsService],
 })
 export class TenantsModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
